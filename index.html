@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trappist: AI video from one sentence</title>
+<meta name="description" content="Trappist is an AI video studio. Write one sentence, choose from five video engines, and watch the shot.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top" id="top">
+  <a class="logo" href="#top">Trappist</a>
+  <nav aria-label="Sections">
+    <a href="#work">Clips</a>
+    <a href="#engines">Engines</a>
+    <a href="#try">Try it</a>
+  </nav>
+</header>
+
+<main id="main">
+
+  <section class="screen" id="screen" data-tone="live">
+    <div class="screen__text">
+      <h1><span>One sentence&nbsp;in.</span> <span>One shot&nbsp;out.</span></h1>
+      <div class="screen__now">
+        <p class="screen__line" id="nowLine"></p>
+        <div class="screen__act">
+          <a class="cta" href="#try">Write your own</a>
+          <button class="plain" id="pause">Pause</button>
+        </div>
+      </div>
+    </div>
+    <div class="screen__room" id="room">
+      <div class="glow" id="glow" aria-hidden="true"></div>
+      <button class="frame" id="frame">
+        <video muted loop playsinline preload="none" aria-hidden="true"></video>
+        <video muted loop playsinline preload="none" aria-hidden="true"></video>
+      </button>
+    </div>
+    <div class="film" id="film" role="group" aria-label="Choose a clip"></div>
+  </section>
+
+  <section class="steps" aria-label="How it works" data-tone="wa2">
+    <div class="step" id="stepWrite">
+      <svg viewBox="0 0 240 140" aria-hidden="true"><path class="draw" d="M14 92c14-52 34-58 32-22s-16 44-4 34 26-52 38-46-10 46 6 44 22-52 36-46-6 48 8 46 24-46 36-42-2 40 12 38 22-14 30-20"/><circle class="nib" r="7"/></svg>
+      <h2>Write</h2>
+      <p>Describe the shot the way you would tell a friend.</p>
+    </div>
+    <div class="step" id="stepChoose">
+      <svg viewBox="0 0 240 140" aria-hidden="true"><circle cx="120" cy="70" r="24"/><circle cx="120" cy="70" r="24"/><circle cx="120" cy="70" r="24"/><circle cx="120" cy="70" r="24"/><circle cx="120" cy="70" r="24"/></svg>
+      <h2>Choose</h2>
+      <p>Pick one of five engines to match the mood.</p>
+    </div>
+    <div class="step" id="stepWatch">
+      <svg viewBox="0 0 240 140" aria-hidden="true"><circle cx="120" cy="70" r="62"/><path class="iris"/></svg>
+      <h2>Watch</h2>
+      <p>Play it back, keep the take, or change a word and go again.</p>
+    </div>
+  </section>
+
+  <section class="work" id="work">
+    <h2 class="big">The full reel</h2>
+    <div id="rows"></div>
+  </section>
+
+  <section class="engines" id="engines" data-tone="action-kling">
+    <h2 class="big">Five engines, each with its own way of moving</h2>
+    <div class="engines__row" id="engineRow"></div>
+  </section>
+
+  <section class="try" id="try" data-tone="horses">
+    <form id="form">
+      <h2 class="big"><label for="line">What do you want to see?</label></h2>
+      <textarea id="line" rows="2" maxlength="160" placeholder="A rally car in the desert"></textarea>
+      <div class="try__act">
+        <button class="cta" type="submit">Play the closest clip</button>
+        <button class="plain" type="button" id="idea">Give me an idea</button>
+      </div>
+      <p class="try__note" id="note" role="status">Demo: this finds the closest sample clip. It does not generate a new video yet.</p>
+    </form>
+    <div class="try__out" id="out" hidden><video muted loop playsinline preload="none" aria-hidden="true"></video><p id="outText"></p></div>
+  </section>
+</main>
+
+<footer class="end">
+  <p class="end__word">Trappist</p>
+  <a class="plain" href="#top">Back to the top</a>
+</footer>
+
+<div class="focus" id="focus" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+
+<dialog id="player" aria-labelledby="pTitle">
+  <div class="player__stage"><video muted loop playsinline></video></div>
+  <div class="player__bar">
+    <div><h2 id="pTitle"></h2><p id="pText"></p></div>
+    <div class="player__ctl"><button class="plain" id="pPrev">Previous</button><button class="plain" id="pNext">Next</button><button class="cta" id="pClose">Close</button></div>
+  </div>
+</dialog>
+
+<script src="vendor/gsap.min.js"></script>
+<script src="vendor/ScrollTrigger.min.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
