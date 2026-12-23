@@ -1,10 +1,22 @@
 (() => {
   'use strict';
   gsap.registerPlugin(ScrollTrigger);
+  ScrollTrigger.config({ ignoreMobileResize: true }); /* no jumps when a phone's address bar hides */
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const root = document.documentElement;
+  const touch = matchMedia('(hover: none)').matches;
+  const PHONE = '(max-width: 640px)';
+  /* sideways swipe on touch screens: -1 = previous, 1 = next */
+  function swipe(el, go) {
+    let x = 0, y = 0;
+    el.addEventListener('touchstart', (e) => { x = e.touches.length === 1 ? e.touches[0].clientX : NaN; y = e.touches[0].clientY; }, { passive: true });
+    el.addEventListener('touchend', (e) => {
+      const dx = e.changedTouches[0].clientX - x, dy = e.changedTouches[0].clientY - y;
+      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
+    }, { passive: true });
+  }
 
   /* ---------- clips: edit titles, sentences and colors here ---------- */
   /* w, h = real video size. bg, tint = the page colors while this clip is on. */
@@ -109,6 +121,7 @@
     pause.addEventListener('click', () => setPaused(!paused));
     if (reduce) pause.textContent = 'Play';
     frame.addEventListener('click', () => openPlayer(live));
+    swipe(room, (d) => show((cur + d + CLIPS.length) % CLIPS.length));
     show(0);
     new ResizeObserver(() => gsap.set(frame, fit(live))).observe(room);
     const run = (on) => {
@@ -117,7 +130,7 @@
     };
     new IntersectionObserver(([e]) => { roomSeen = e.isIntersecting; run(roomSeen); }, { threshold: 0.15 }).observe($('#screen'));
     document.addEventListener('player', (e) => run(!e.detail && roomSeen));
-    if (!reduce) gsap.to(glow, { scale: 1.12, duration: 5, yoyo: true, repeat: -1, ease: 'sine.inOut' });
+    if (!reduce && !touch) gsap.to(glow, { scale: 1.12, duration: 5, yoyo: true, repeat: -1, ease: 'sine.inOut' });
   })();
 
   /* ---------- write, choose, watch: drawings and letters follow the scroll ---------- */
@@ -158,7 +171,7 @@
       if (reduce) return draw(1);
       const o = { p: 0 };
       draw(0);
-      gsap.timeline({ scrollTrigger: { trigger: id, start: 'top 92%', end: 'top 38%', scrub: 0.5 } })
+      gsap.timeline({ scrollTrigger: { trigger: id, start: 'top 92%', end: () => (innerWidth < innerHeight ? 'top 55%' : 'top 38%'), scrub: 0.5, invalidateOnRefresh: true } })
         .to(o, { p: 1, ease: 'none', duration: 1, onUpdate: () => draw(o.p) }, 0)
         .from(id + ' h2 span', { yPercent: (i) => (i % 2 ? -110 : 110), ease: 'power2.out', duration: 0.7, stagger: 0.06 }, 0);
     });
@@ -178,7 +191,7 @@
       b.className = 'shot' + (c.ar < 1 ? ' tall' : '');
       b.style.setProperty('--ar', c.ar);
       b.setAttribute('aria-label', 'Open full screen: ' + c.title + '. ' + c.text);
-      b.innerHTML = '<video muted loop playsinline preload="none" aria-hidden="true" poster="' + poster(c) + '" data-src="' + src(c) + '"></video><b>' + c.title + '</b>';
+      b.innerHTML = '<span class="pic"><video muted loop playsinline preload="none" aria-hidden="true" poster="' + poster(c) + '" data-src="' + src(c) + '"></video></span><b>' + c.title + '</b>';
       $('video', b).muted = true;
       eye.observe($('video', b));
       b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') tone(c); });
@@ -187,14 +200,33 @@
       row.append(b);
     });
     $('#rows').append(row);
-    ScrollTrigger.create({ trigger: row, start: 'top 60%', end: 'bottom 60%', onToggle: (s) => { if (s.isActive) tone(byId(ids[0])); } });
-    if (!reduce) {
+    /* wide screens: a whole row tilts up together. Phones: each clip does it on its own. */
+    const mm = gsap.matchMedia();
+    const color = (el, c) => ScrollTrigger.create({ trigger: el, start: 'top 60%', end: 'bottom 60%', onToggle: (s) => { if (s.isActive) tone(c); } });
+    mm.add('not all and ' + PHONE, () => {
+      color(row, byId(ids[0]));
+      if (reduce) return;
       gsap.from(row.children, {
         rotationX: -38, y: 90, transformOrigin: '50% 0%', ease: 'none', stagger: 0.08,
         scrollTrigger: { trigger: row, start: 'top 100%', end: 'top 62%', scrub: 0.5 }
       });
-    }
+    });
+    mm.add(PHONE, () => {
+      Array.from(row.children).forEach((b, i) => {
+        color(b, byId(ids[i]));
+        if (reduce) return;
+        gsap.from($('.pic', b), {
+          rotationX: -30, y: 50, transformPerspective: 900, transformOrigin: '50% 0%', ease: 'none',
+          scrollTrigger: { trigger: b, start: 'top 100%', end: 'top 68%', scrub: 0.4 }
+        });
+      });
+    });
   });
+
+  if (touch) {
+    const lock = new IntersectionObserver((list) => list.forEach((e) => e.target.classList.toggle('lock', e.isIntersecting)), { rootMargin: '-49% 0px -49% 0px' });
+    $$('.shot').forEach((b) => lock.observe(b));
+  }
 
   /* ---------- engines: each drawing acts out how the engine moves ---------- */
   const ART = {
@@ -261,7 +293,7 @@
     }
     $('#idea').addEventListener('click', () => {
       input.value = CLIPS[n++ % CLIPS.length].text;
-      input.focus();
+      if (!touch) input.focus();
     });
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#form').requestSubmit(); } });
     $('#form').addEventListener('submit', (e) => {
@@ -269,6 +301,7 @@
       if (!input.value.trim()) { note.textContent = 'Write a sentence first, or ask for an idea.'; input.focus(); return; }
       const { c, hit } = closest(input.value);
       last = c;
+      if (touch) input.blur(); /* put the on-screen keyboard away */
       out.hidden = false;
       out.style.setProperty('--ar', c.ar);
       v.poster = poster(c); v.src = src(c);
@@ -312,6 +345,7 @@
     if (e.key === 'ArrowRight') load(at + 1);
     if (e.key === 'ArrowLeft') load(at - 1);
   });
+  swipe($('.player__stage'), (d) => load(at + d));
   $('.player__stage').addEventListener('click', (e) => { if (e.target !== pv) player.close(); });
   $('#pPrev').addEventListener('click', () => load(at - 1));
   $('#pNext').addEventListener('click', () => load(at + 1));
