@@ -7,7 +7,6 @@
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const root = document.documentElement;
   const touch = matchMedia('(hover: none)').matches;
-  const PHONE = '(max-width: 640px)';
   /* sideways swipe on touch screens: -1 = previous, 1 = next */
   function swipe(el, go) {
     let x = 0, y = 0;
@@ -36,14 +35,6 @@
     { id: 'vlog', w: 1080, h: 608, bg: '#28331f', tint: '#f2dfa8', title: 'Sidewalk Selfie', text: 'A vlogger films her dog walk on a leafy street' },
     { id: 'wa4', w: 1080, h: 608, bg: '#18341f', tint: '#ffab9b', title: 'Kickoff', text: 'Friends gather beside a football pitch before the game' },
     { id: 'wa5', w: 848, h: 480, bg: '#133044', tint: '#f5d6ab', title: 'Pier Calm', text: 'A dog walk on a seaside boardwalk turns into a hello' }
-  ];
-  /* Each line is one row of the reel. */
-  const ROWS = [
-    ['action-kling', 'train'],
-    ['wa1', 'car', 'horses', 'red-dress'],
-    ['gnomes', 'flower-girl', 'bird'],
-    ['vlog', 'wa2', 'wa4'],
-    ['wa3', 'action', 'wa5']
   ];
   const ENGINES = [
     { name: 'Seedance 2.5', text: 'Cinematic. Long takes and trailer-style camera moves.', draw: 'zoom' },
@@ -183,50 +174,130 @@
     if (!v.src) v.src = v.dataset.src;
     if (!reduce) play(v);
   }), { rootMargin: '100px' });
-  ROWS.forEach((ids) => {
-    const row = document.createElement('div');
-    row.className = 'row';
-    ids.map(byId).forEach((c) => {
-      const b = document.createElement('button');
-      b.className = 'shot' + (c.ar < 1 ? ' tall' : '');
-      b.style.setProperty('--ar', c.ar);
-      b.setAttribute('aria-label', 'Open full screen: ' + c.title + '. ' + c.text);
-      b.innerHTML = '<span class="pic"><video muted loop playsinline preload="none" aria-hidden="true" poster="' + poster(c) + '" data-src="' + src(c) + '"></video></span><b>' + c.title + '</b>';
-      $('video', b).muted = true;
-      eye.observe($('video', b));
-      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') tone(c); });
-      b.addEventListener('focus', () => tone(c));
-      b.addEventListener('click', () => openPlayer(c));
-      row.append(b);
-    });
-    $('#rows').append(row);
-    /* wide screens: a whole row tilts up together. Phones: each clip does it on its own. */
-    const mm = gsap.matchMedia();
-    const color = (el, c) => ScrollTrigger.create({ trigger: el, start: 'top 60%', end: 'bottom 60%', onToggle: (s) => { if (s.isActive) tone(c); } });
-    mm.add('not all and ' + PHONE, () => {
-      color(row, byId(ids[0]));
-      if (reduce) return;
-      gsap.from(row.children, {
-        rotationX: -38, y: 90, transformOrigin: '50% 0%', ease: 'none', stagger: 0.08,
-        scrollTrigger: { trigger: row, start: 'top 100%', end: 'top 62%', scrub: 0.5 }
-      });
-    });
-    mm.add(PHONE, () => {
-      Array.from(row.children).forEach((b, i) => {
-        color(b, byId(ids[i]));
-        if (reduce) return;
-        gsap.from($('.pic', b), {
-          rotationX: -30, y: 50, transformPerspective: 900, transformOrigin: '50% 0%', ease: 'none',
-          scrollTrigger: { trigger: b, start: 'top 100%', end: 'top 68%', scrub: 0.4 }
-        });
-      });
-    });
-  });
+  /* One card is always open. The rest shrink, and nothing is ever cropped.
+     Hovering opens a card around the pointer, so it never slides out from under it. */
+  (() => {
+    const deck = $('#deck'), cap = $('#deckCap'), pause = $('#deckPause');
+    const n = CLIPS.length, HOLD = 4.5;
+    let W = 0, small = 0, edge = 0, gap = 0, pad = 0;
+    let at = 0, seen = false, held = false, paused = reduce, timer = null, run = null;
+    const spot = { p: 0, f: 0.5 };          /* point f of the open card sits at screen position p */
 
-  if (touch) {
-    const lock = new IntersectionObserver((list) => list.forEach((e) => e.target.classList.toggle('lock', e.isIntersecting)), { rootMargin: '-49% 0px -49% 0px' });
-    $$('.shot').forEach((b) => lock.observe(b));
-  }
+    const cards = CLIPS.map((c, i) => {
+      const el = document.createElement('button');
+      el.className = 'card';
+      el.style.setProperty('--card', 'color-mix(in srgb,' + c.tint + ' 78%,' + c.bg + ')');
+      el.setAttribute('aria-label', 'Open full screen: ' + c.title + '. ' + c.text);
+      el.innerHTML = '<video muted loop playsinline preload="none" aria-hidden="true" poster="' + poster(c) + '" data-src="' + src(c) + '"></video>';
+      $('video', el).muted = true;
+      eye.observe($('video', el));
+      el.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && i !== at) open(i, e.clientX); });
+      el.addEventListener('focus', () => { if (el.matches(':focus-visible')) open(i); });
+      el.addEventListener('click', () => { if (i === at) openPlayer(c); else open(i); });
+      deck.append(el);
+      return { el, c, w: 0, h: 0, k: 1, x: 0 };
+    });
+    /* k = current height of a card divided by its open height */
+    const width = (d) => d.w * d.k;
+
+    function draw() {
+      const a = cards[at];
+      a.x = spot.p - spot.f * width(a);
+      let r = a.x + width(a) + gap, l = a.x - gap;
+      for (let s = 1; s <= n - 1; s++) {
+        /* deal cards alternately to the right and left so the strip has no ends */
+        const right = s % 2 === 1, step = Math.ceil(s / 2);
+        const d = cards[(at + (right ? step : n - step)) % n];
+        if (right) { d.x = r; r += width(d) + gap; } else { l -= width(d); d.x = l; l -= gap; }
+      }
+      cards.forEach((d) => { d.el.style.transform = 'translate3d(' + d.x.toFixed(2) + 'px,0,0) scale(' + d.k.toFixed(4) + ')'; });
+    }
+    function caption(left, now) {
+      const c = CLIPS[at];
+      const x = Math.max(pad, Math.min(left, W - pad - cap.offsetWidth));
+      const put = () => {
+        $('h3', cap).textContent = c.title;
+        $('p', cap).textContent = c.text;
+        gsap.set(cap, { x: Math.max(pad, Math.min(left, W - pad - cap.offsetWidth)) });
+      };
+      gsap.killTweensOf(cap);
+      if (now || reduce) { put(); gsap.set(cap, { opacity: 1, y: 0 }); return x; }
+      gsap.timeline().to(cap, { opacity: 0, duration: 0.15, onComplete: put }).fromTo(cap, { y: 14 }, { opacity: 1, y: 0, duration: 0.5, ease: 'expo.out' });
+    }
+    function open(i, pointer, now) {
+      const d = cards[i];
+      spot.f = pointer === undefined ? 0.5 : gsap.utils.clamp(0, 1, (pointer - d.x) / (width(d) || 1));
+      spot.p = d.x + spot.f * width(d);
+      at = i;
+      cards.forEach((q) => q.el.classList.toggle('on', q === d));
+      if (seen) tone(d.c);
+      const left = gsap.utils.clamp(pad, Math.max(pad, W - pad - d.w), pointer === undefined ? (W - d.w) / 2 : spot.p - spot.f * d.w);
+      const p = pointer === undefined ? left + d.w / 2 : spot.p;
+      const to = { p, f: (p - left) / d.w };
+      if (run) run.kill();
+      const t = now || reduce ? 0 : 0.75;
+      run = gsap.timeline({ defaults: { duration: t, ease: 'expo.out' }, onUpdate: draw, onComplete: draw });
+      run.to(spot, to, 0);
+      cards.forEach((q) => run.to(q, { k: q === d ? 1 : small / q.h }, 0));
+      if (now || !t) { run.progress(1); draw(); }
+      caption(left, now);
+      wait();
+    }
+    const step = (dir) => open((at + dir + n) % n);
+    function wait() {
+      if (timer) timer.kill();
+      if (paused || held || !seen || document.hidden) return;
+      timer = gsap.delayedCall(HOLD, () => step(1));
+    }
+    function measure() {
+      W = deck.clientWidth;
+      pad = parseFloat(getComputedStyle($('.work__head')).paddingLeft);
+      const tall = Math.min(innerHeight * 0.55, W * 0.8, 1000);
+      edge = Math.max(5, Math.round(tall * 0.016));
+      gap = Math.max(8, tall * 0.03);
+      deck.style.height = tall + 'px';
+      cards.forEach((d) => {
+        const vh = Math.min(tall - 2 * edge, (Math.min(W - 2 * pad, W * 0.84) - 2 * edge) / d.c.ar);
+        d.h = vh + 2 * edge; d.w = vh * d.c.ar + 2 * edge;
+        d.el.style.setProperty('--edge', edge + 'px');
+        d.el.style.width = d.w + 'px'; d.el.style.height = d.h + 'px';
+      });
+      /* closed cards share one height, always lower than the smallest open card */
+      small = Math.min(tall * 0.56, Math.min(...cards.map((d) => d.h)) * 0.86);
+      open(at, undefined, true);
+    }
+
+    deck.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { held = true; wait(); } });
+    deck.addEventListener('pointerleave', () => { held = false; wait(); });
+    let roll = 0, last = 0;
+    deck.addEventListener('wheel', (e) => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;   /* normal page scrolling is left alone */
+      e.preventDefault();
+      if (e.timeStamp - last > 200) roll = 0;
+      last = e.timeStamp; roll += e.deltaX;
+      if (Math.abs(roll) > 90) { step(Math.sign(roll)); roll = 0; }
+    }, { passive: false });
+    swipe(deck, step);
+    $('#deckPrev').addEventListener('click', () => step(-1));
+    $('#deckNext').addEventListener('click', () => step(1));
+    pause.textContent = paused ? 'Play' : 'Pause';
+    pause.addEventListener('click', () => { paused = !paused; pause.textContent = paused ? 'Play' : 'Pause'; wait(); });
+    document.addEventListener('player', (e) => { if (e.detail) { if (timer) timer.kill(); } else { if (seen) tone(CLIPS[at]); wait(); } });
+    document.addEventListener('visibilitychange', wait);
+
+    let lastW = 0, lastH = 0;
+    new ResizeObserver(() => {
+      if (deck.clientWidth === lastW && Math.abs(innerHeight - lastH) < 140) return;
+      lastW = deck.clientWidth; lastH = innerHeight;
+      measure();
+    }).observe(document.body);
+    measure();
+
+    ScrollTrigger.create({ trigger: '#work', start: 'top 60%', end: 'bottom 40%', onToggle: (s) => { seen = s.isActive; if (seen) tone(CLIPS[at]); wait(); } });
+    if (!reduce) {
+      gsap.from(deck, { y: 120, rotationX: 24, transformPerspective: 1400, transformOrigin: '50% 100%', ease: 'none', scrollTrigger: { trigger: '#work', start: 'top 95%', end: 'top 35%', scrub: 0.5 } });
+    }
+  })();
 
   /* ---------- engines: each drawing acts out how the engine moves ---------- */
   const ART = {
@@ -351,34 +422,23 @@
   $('#pNext').addEventListener('click', () => load(at + 1));
   $('#pClose').addEventListener('click', () => player.close());
 
-  /* ---------- autofocus brackets ---------- */
-  if (matchMedia('(pointer: fine)').matches) {
-    const f = $('#focus');
-    const box = { x: 0, y: 0, w: 30, h: 30 };
-    let mx = 0, my = 0, seen = false;
-    addEventListener('pointermove', (e) => {
-      mx = e.clientX; my = e.clientY;
-      if (!seen) { seen = true; box.x = mx - 15; box.y = my - 15; }
-      f.classList.add('on');
-    }, { passive: true });
-    root.addEventListener('pointerleave', () => f.classList.remove('on'));
-    gsap.ticker.add((t, dt) => {
-      if (!seen || player.open) { f.style.visibility = 'hidden'; return; }
-      f.style.visibility = '';
-      const el = document.elementFromPoint(mx, my);
-      const hit = el && el.closest('a,button');
-      let g = { x: mx - 15, y: my - 15, w: 30, h: 30 };
-      if (hit) {
-        const r = ($('video,img', hit) || hit).getBoundingClientRect();
-        g = { x: r.left - 8, y: r.top - 8, w: r.width + 16, h: r.height + 16 };
-      }
-      const k = reduce ? 1 : 1 - Math.pow(0.0008, dt / 1000 * 1.6);
-      for (const p in box) box[p] += (g[p] - box[p]) * k;
-      f.style.transform = 'translate(' + box.x + 'px,' + box.y + 'px)';
-      f.style.width = box.w + 'px';
-      f.style.height = box.h + 'px';
+  /* ---------- footer: each office's skyline draws itself ---------- */
+  const CITY = {
+    houston: 'M0 150H400M34 150V104H62V150M84 150V52L104 34L124 52V150M124 88H150V150M156 150V66H164V56H172V44H196V56H204V66H212V150M184 44V22M212 112H240V150M246 150V78L280 60V150M280 118H312V150M322 150V96H352V150M94 70H114M94 84H114M94 98H114M94 112H114M166 82H202M166 98H202M166 114H202M256 92H270M256 106H270M256 120H270',
+    hyderabad: 'M0 150H400M152 150V88H248V150M174 150V122Q176 102 200 94Q224 102 226 122V150M152 88V68H248V88M160 88V80Q165 72 170 80V88M178 88V80Q183 72 188 80V88M195 88V80Q200 72 205 80V88M212 88V80Q217 72 222 80V88M230 88V80Q235 72 240 80V88M138 150V42H152V150M133 88H157M133 64H157M135 42H155M138 42Q134 30 145 20Q156 30 152 42M145 20V10M248 150V42H262V150M243 88H267M243 64H267M245 42H265M248 42Q244 30 255 20Q266 30 262 42M255 20V10M176 68V48H186V68M214 68V48H224V68M176 48Q181 36 186 48M214 48Q219 36 224 48',
+    siddipet: 'M0 150H400M40 116H360M116 150V44H126V150M274 150V44H284V150M112 44H130M270 44H288M40 116Q92 100 121 44M121 44Q200 142 279 44M279 44Q308 100 360 116M140 74V116M160 92V116M180 104V116M200 107V116M220 104V116M240 92V116M260 74V116M100 78V116M80 98V116M300 78V116M320 98V116M150 134H176M196 138H232M60 134H92M306 136H338'
+  };
+  $$('.offices svg').forEach((svg) => {
+    const paths = CITY[svg.dataset.city].split('M').filter(Boolean).map((d) => {
+      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      p.setAttribute('d', 'M' + d);
+      p.setAttribute('pathLength', 1);
+      svg.append(p);
+      return p;
     });
-  }
+    if (reduce) return;
+    gsap.fromTo(paths, { strokeDasharray: '1 2', strokeDashoffset: 1.01 }, { strokeDashoffset: 0, duration: 1.1, stagger: 0.05, ease: 'power2.inOut', scrollTrigger: { trigger: svg, start: 'top 88%', once: true } });
+  });
 
   document.fonts.ready.then(() => ScrollTrigger.refresh());
 })();

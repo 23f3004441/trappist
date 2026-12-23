@@ -62,8 +62,16 @@
   </section>
 
   <section class="work" id="work">
-    <h2 class="big">The full reel</h2>
-    <div id="rows"></div>
+    <div class="work__head">
+      <h2 class="big">The full reel</h2>
+      <div class="work__ctl">
+        <button class="plain" id="deckPause">Pause</button>
+        <button class="arrow" id="deckPrev" aria-label="Previous clip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5l-7 7 7 7"/></svg></button>
+        <button class="arrow" id="deckNext" aria-label="Next clip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5l7 7-7 7"/></svg></button>
+      </div>
+    </div>
+    <div class="deck" id="deck"></div>
+    <div class="deck__cap" id="deckCap"><h3></h3><p></p></div>
   </section>
 
   <section class="engines" id="engines" data-tone="action-kling">
@@ -85,12 +93,25 @@
   </section>
 </main>
 
-<footer class="end">
-  <p class="logo"><img src="brand/logo.png" width="1041" height="200" alt="Trappist Gen AI Video Generator"></p>
-  <a class="plain" href="#top">Back to the top</a>
+<footer class="foot" id="foot">
+  <div class="foot__lead">
+    <h2>Your next shot is one sentence away.</h2>
+    <a class="cta" href="#try">Write your own</a>
+  </div>
+  <section class="offices" aria-labelledby="officesTitle">
+    <h3 id="officesTitle">Our offices</h3>
+    <ul>
+      <li><svg viewBox="0 0 400 160" data-city="houston" aria-hidden="true"></svg><b>Houston</b><span>USA</span></li>
+      <li><svg viewBox="0 0 400 160" data-city="hyderabad" aria-hidden="true"></svg><b>Hyderabad</b><span>India</span></li>
+      <li><svg viewBox="0 0 400 160" data-city="siddipet" aria-hidden="true"></svg><b>Siddipet</b><span>India</span></li>
+    </ul>
+  </section>
+  <div class="foot__base">
+    <img src="brand/logo.png" width="1041" height="200" alt="Trappist Gen AI Video Generator" loading="lazy">
+    <nav aria-label="Footer"><a href="#work">Clips</a><a href="#engines">Engines</a><a href="#try">Try it</a><a href="#top">Back to the top</a></nav>
+    <p>© 2026 KALPRATECH. All rights reserved.</p>
+  </div>
 </footer>
-
-<div class="focus" id="focus" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 
 <dialog id="player" aria-labelledby="pTitle">
   <div class="player__stage"><video muted loop playsinline></video></div>
